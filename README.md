@@ -25,16 +25,21 @@ A single misconfigured web server can produce 10,000 Suricata alerts an hour, mo
 ```bash
 git clone https://github.com/Danush-Aries/network-intrusion-analyzer
 cd network-intrusion-analyzer
-pip install -r requirements.txt
-
-# Optional: enable Claude triage
-cp .env.example .env
-# add ANTHROPIC_API_KEY=...
-
-python main.py --input data/sample_eve.json
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py --demo --no-ai --output-dir ./local-reports
+python -m unittest discover -s tests
 ```
 
-No API key? The tool falls back to deterministic per-family triage automatically — the dashboard still works.
+Use `--log data/sample_alerts.json` instead of `--demo` to exercise the file reader.
+It accepts an array or one JSON object per line. Records without a valid timestamp
+are skipped. Times without an offset are interpreted as UTC. Check both
+`intrusion_report.json` and `intrusion_report.md` in the output directory.
+
+Keep `--no-ai` for sensitive logs. To opt in to remote triage, export
+`ANTHROPIC_API_KEY` in your shell and omit that flag. Incident samples may
+include IP addresses, URLs and user agents. Keep generated reports private.
 
 ---
 
@@ -66,14 +71,6 @@ Suricata EVE JSON
 ```
 
 Ships with 10 real Suricata rules covering port scans, SQLi, XSS, SSH/FTP brute force, C2 beacons, DNS/ICMP tunnels, Log4Shell, and EternalBlue.
-
----
-
-## Screenshots
-
-<!-- screenshot: dashboard.png -->
-<!-- screenshot: incident-detail.png -->
-<!-- screenshot: markdown-report.png -->
 
 ---
 

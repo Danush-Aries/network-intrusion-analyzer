@@ -81,7 +81,7 @@ def run_analysis(
     )
 
     # ── 3. AI triage ────────────────────────────────────────────────────────
-    analyzer = ClaudeAnalyzer()
+    analyzer = ClaudeAnalyzer(api_key=None if use_ai else "")
 
     if use_ai and analyzer.is_available:
         render_analysis_progress(
@@ -90,7 +90,7 @@ def run_analysis(
         incidents = analyzer.analyze_incidents(incidents)
         render_analysis_progress("AI triage complete", style="green")
     else:
-        mode = "no API key set" if not analyzer.is_available else "AI disabled by --no-ai flag"
+        mode = "no API key set" if use_ai else "AI disabled by --no-ai flag"
         render_analysis_progress(
             f"Applying fallback triage ({mode})",
             style="yellow",
