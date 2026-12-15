@@ -96,7 +96,7 @@ class ClaudeAnalyzer:
     """
 
     def __init__(self, api_key: str | None = None) -> None:
-        key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+        key = os.environ.get("ANTHROPIC_API_KEY", "") if api_key is None else api_key
         if key:
             self.client: anthropic.Anthropic | None = anthropic.Anthropic(api_key=key)
         else:
@@ -355,7 +355,7 @@ class ClaudeAnalyzer:
                 },
             )
 
-            prefix = "[DEMO - no API key] " if not self.client else ""
+            prefix = "[Local triage] "
             incident.ai_triage = prefix + fallback["summary"]
             incident.remediation = fallback["remediation"]
 
