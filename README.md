@@ -2,8 +2,6 @@
 
 **Suricata EVE logs in. Claude-triaged incident dashboard out.**
 
-<!-- hero: 1600x600 screenshot of the terminal dashboard with severity bars -->
-
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Suricata](https://img.shields.io/badge/Suricata-IDS-red)
 ![Claude](https://img.shields.io/badge/Claude-sonnet--4--6-D97757?logo=anthropic&logoColor=white)
@@ -14,13 +12,13 @@ An AI-powered Suricata alert analyzer. It parses EVE JSON logs, correlates thous
 
 ---
 
-## Why this exists
+## Overview
 
 A single misconfigured web server can produce 10,000 Suricata alerts an hour, most of which are the same attack repeating. Manually reading them is impossible. This tool collapses that flood into a small set of incidents, adds AI context ("this is a Log4Shell probe, likely automated, block IP + patch"), and gives you something you can actually act on inside a terminal — no Kibana required.
 
 ---
 
-## Try it in 60 seconds
+## Quickstart
 
 ```bash
 git clone https://github.com/Danush-Aries/network-intrusion-analyzer
