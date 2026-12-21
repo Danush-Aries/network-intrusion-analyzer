@@ -15,11 +15,11 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 from parser.eve_parser import AlertRecord
-
 
 # Time window within which alerts from the same source are grouped
 CORRELATION_WINDOW_MINUTES = 30
@@ -72,6 +72,7 @@ class Incident:
     tags: list[str] = field(default_factory=list)
     ai_triage: str = ""    # Populated by ClaudeAnalyzer
     remediation: list[str] = field(default_factory=list)
+    triage_model: str | None = None
 
     @property
     def priority_label(self) -> str:
@@ -99,6 +100,7 @@ class Incident:
             "cve_references": self.cve_references,
             "tags": self.tags,
             "ai_triage": self.ai_triage,
+            "triage_model": self.triage_model,
             "remediation": self.remediation,
             "alerts": [a.to_dict() for a in self.alerts],
         }
@@ -179,7 +181,7 @@ def correlate(alerts: list[AlertRecord]) -> list[Incident]:
         clusters: list[list[AlertRecord]] = []
         current_cluster: list[AlertRecord] = [bucket_alerts[0]]
 
-        for prev, curr in zip(bucket_alerts, bucket_alerts[1:]):
+        for prev, curr in pairwise(bucket_alerts):
             if curr.timestamp - prev.timestamp <= window:
                 current_cluster.append(curr)
             else:
@@ -191,7 +193,7 @@ def correlate(alerts: list[AlertRecord]) -> list[Incident]:
             src_ip = cluster[0].src_ip
             family = _attack_family(cluster[0])
             title = FAMILY_TITLE_MAP.get(family, f"Unknown Attack ({family})")
-            dest_ips = list({a.dest_ip for a in cluster})
+            dest_ips = sorted({a.dest_ip for a in cluster})
             first_seen = cluster[0].timestamp
             last_seen = cluster[-1].timestamp
             severity = _compute_incident_severity(cluster)

@@ -8,8 +8,9 @@ alert records into structured Alert dataclass objects.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -84,14 +85,10 @@ class AlertRecord:
 
 def _parse_timestamp(ts_str: str) -> datetime:
     """Parse Suricata ISO8601 timestamp with timezone offset."""
-    try:
-        # Handle both +0000 and Z suffixes
-        ts_str = ts_str.replace("+0000", "+00:00").rstrip("Z")
-        if "+" not in ts_str and ts_str[-6] != "+":
-            ts_str += "+00:00"
-        return datetime.fromisoformat(ts_str)
-    except ValueError:
-        return datetime.utcnow()
+    if not isinstance(ts_str, str):
+        raise TypeError("Missing timestamp")
+    stamp = datetime.fromisoformat(ts_str)
+    return stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=UTC)
 
 
 def _extract_http(raw: dict[str, Any]) -> tuple[str, str, str, str, int]:
@@ -127,9 +124,28 @@ def parse_record(raw: dict[str, Any]) -> AlertRecord | None:
 
     Returns None if the record is not an alert event or is malformed.
     """
-    if raw.get("event_type") != "alert":
+    if not isinstance(raw, dict) or raw.get("event_type") != "alert":
         return None
+    if not isinstance(raw.get("alert"), dict):
+        return None
+    if any(not isinstance(raw.get(k, {}), dict) for k in ("http", "dns", "flow")):
+        return None
+    try:
+        record = _normalize(raw)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if record is None or not 1 <= record.severity <= 4:
+        return None
+    if any(not isinstance(v, str) for v in (
+        record.src_ip, record.dest_ip, record.proto, record.signature,
+        record.category, record.action, record.app_proto, record.http_url,
+        record.http_method, record.http_hostname, record.http_user_agent, record.dns_query,
+    )):
+        return None
+    return record
 
+
+def _normalize(raw: dict[str, Any]) -> AlertRecord | None:
     alert_block = raw.get("alert", {})
     if not alert_block:
         return None
@@ -209,8 +225,7 @@ def parse_file(log_path: str | Path) -> list[AlertRecord]:
                 records.append(record)
         except json.JSONDecodeError as exc:
             # Skip malformed lines, continue parsing
-            import logging
-            logging.warning("Skipping malformed JSON at line %d: %s", line_no, exc)
+            logging.getLogger(__name__).warning("Skipping malformed JSON at line %d: %s", line_no, exc)
 
     records.sort(key=lambda r: r.timestamp)
     return records

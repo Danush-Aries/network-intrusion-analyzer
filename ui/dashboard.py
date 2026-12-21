@@ -3,12 +3,12 @@ Rich terminal dashboard for the Network Intrusion Alert Analyzer.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
 from rich import box
 from rich.align import Align
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, TextColumn
 from rich.rule import Rule
@@ -45,13 +45,13 @@ def _truncate(s: str, max_len: int = 50) -> str:
 
 
 def render_header(alerts: list[AlertRecord], incidents: list[Incident]) -> None:
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     severity_counts: dict[str, int] = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
     for inc in incidents:
         severity_counts[inc.priority_label] += 1
 
     title = Text("NETWORK INTRUSION ALERT ANALYZER", style="bold cyan", justify="center")
-    subtitle = Text(f"Powered by Suricata IDS + Claude AI (claude-sonnet-4-6)  |  {now}", justify="center")
+    subtitle = Text(f"Suricata IDS  |  {now}", justify="center")
 
     console.print()
     console.print(Panel(Align.center(title + "\n" + subtitle), border_style="cyan", padding=(0, 2)))
@@ -131,7 +131,7 @@ def render_incident_table(incidents: list[Incident]) -> None:
             cve_str += f" +{len(inc.cve_references)-2}"
 
         visible_tags = [t for t in inc.tags if t not in ("multi_target", "partially_blocked", "internal_source")][:2]
-        tag_str = " ".join(f"[dim cyan]{t}[/]" for t in visible_tags)
+        tag_str = " ".join(f"[dim cyan]{escape(t)}[/]" for t in visible_tags)
         if "internal_source" in inc.tags:
             tag_str += " [yellow]INT[/]"
         if "partially_blocked" in inc.tags:
@@ -167,10 +167,10 @@ def render_incident_detail(incident: Incident, index: int) -> None:
 
     # Meta
     content_lines.append(
-        f"Src: [bold]{incident.src_ip}[/]   "
+        f"Src: [bold]{escape(incident.src_ip)}[/]   "
         f"Alerts: {incident.alert_count}   "
         f"Seen: {incident.first_seen.strftime('%H:%M:%S')} to {incident.last_seen.strftime('%H:%M:%S')}   "
-        f"Dests: {', '.join(incident.dest_ips[:3])}"
+        f"Dests: {escape(', '.join(incident.dest_ips[:3]))}"
     )
     content_lines.append("")
 
@@ -179,14 +179,14 @@ def render_incident_detail(incident: Incident, index: int) -> None:
         content_lines.append("")
 
     if incident.ai_triage:
-        content_lines.append("[bold yellow]AI Triage:[/]")
-        content_lines.append(f"[italic]{incident.ai_triage}[/]")
+        content_lines.append("[bold yellow]Triage:[/]")
+        content_lines.append(f"[italic]{escape(incident.ai_triage)}[/]")
         content_lines.append("")
 
     if incident.remediation:
         content_lines.append("[bold green]Remediation Steps:[/]")
         for i, step in enumerate(incident.remediation, start=1):
-            content_lines.append(f"  {i}. {step}")
+            content_lines.append(f"  {i}. {escape(step)}")
         content_lines.append("")
 
     content_lines.append("[bold]Sample Alerts:[/]")
@@ -194,14 +194,14 @@ def render_incident_detail(incident: Incident, index: int) -> None:
         action_style = "green" if alert.action == "blocked" else "red"
         extra = ""
         if alert.http_url:
-            extra = f" [dim cyan]{_truncate(alert.http_url, 45)}[/]"
+            extra = f" [dim cyan]{escape(_truncate(alert.http_url, 45))}[/]"
         elif alert.dns_query:
-            extra = f" [dim cyan]{_truncate(alert.dns_query, 45)}[/]"
+            extra = f" [dim cyan]{escape(_truncate(alert.dns_query, 45))}[/]"
         content_lines.append(
             f"  [dim]{alert.timestamp.strftime('%H:%M:%S')}[/] "
             f"[{alert.priority_color}][{alert.priority_label}][/{alert.priority_color}] "
-            f"{alert.src_ip}:{alert.src_port} -> {alert.dest_ip}:{alert.dest_port}  "
-            f"[{action_style}]{alert.action.upper()}[/{action_style}]"
+            f"{escape(alert.src_ip)}:{alert.src_port} -> {escape(alert.dest_ip)}:{alert.dest_port}  "
+            f"[{action_style}]{escape(alert.action.upper())}[/{action_style}]"
             f"{extra}"
         )
 
@@ -234,15 +234,15 @@ def render_full_dashboard(
 
 
 def render_analysis_progress(message: str, style: str = "cyan") -> None:
-    console.print(f"[{style}]  {message}[/{style}]")
+    console.print(Text(f"  {message}", style=style))
 
 
 def render_complete_message(json_path: str, md_path: str) -> None:
     console.print()
     console.print(Panel(
         f"[bold green]Analysis complete![/]\n\n"
-        f"  [cyan]JSON report:[/]     {json_path}\n"
-        f"  [cyan]Markdown report:[/] {md_path}",
+        f"  [cyan]JSON report:[/]     {escape(json_path)}\n"
+        f"  [cyan]Markdown report:[/] {escape(md_path)}",
         title="[bold]Export Complete[/]",
         border_style="green",
         padding=(1, 2),

@@ -19,7 +19,7 @@ from pathlib import Path
 # Ensure project root is on the path so sub-packages resolve correctly
 sys.path.insert(0, str(Path(__file__).parent))
 
-from analyzer.claude_analyzer import ClaudeAnalyzer
+from analyzer.claude_analyzer import MODEL, ClaudeAnalyzer
 from correlator.incident_correlator import correlate
 from parser.eve_parser import parse_file, parse_json_list
 from reporter.report_generator import generate_json_report, generate_markdown_report
@@ -54,7 +54,6 @@ def run_analysis(
 
     if demo:
         raw_data = load_demo_data()
-        from parser.eve_parser import parse_json_list
         alerts = parse_json_list(raw_data)
         render_analysis_progress(f"Loaded {len(alerts)} sample alerts (demo mode)", style="green")
     elif log_path:
@@ -81,21 +80,20 @@ def run_analysis(
     )
 
     # ── 3. AI triage ────────────────────────────────────────────────────────
-    analyzer = ClaudeAnalyzer()
+    analyzer = ClaudeAnalyzer(api_key=None if use_ai else "")
 
     if use_ai and analyzer.is_available:
         render_analysis_progress(
-            f"Sending {len(incidents)} incident(s) to Claude (claude-sonnet-4-6) for AI triage..."
+            f"Sending {len(incidents)} incident(s) to Claude ({MODEL}) for AI triage..."
         )
-        incidents = analyzer.analyze_incidents(incidents)
-        render_analysis_progress("AI triage complete", style="green")
     else:
-        mode = "no API key set" if not analyzer.is_available else "AI disabled by --no-ai flag"
+        mode = "no API key set" if use_ai else "AI disabled by --no-ai flag"
         render_analysis_progress(
             f"Applying fallback triage ({mode})",
             style="yellow",
         )
-        incidents = analyzer._apply_fallback_triage(incidents)
+    incidents = analyzer.analyze_incidents(incidents)
+    render_analysis_progress("Triage complete", style="green")
 
     # ── 4. Render dashboard ─────────────────────────────────────────────────
     render_full_dashboard(alerts, incidents, show_details=True, max_details=max_details)

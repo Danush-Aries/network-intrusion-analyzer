@@ -96,7 +96,7 @@ class ClaudeAnalyzer:
     """
 
     def __init__(self, api_key: str | None = None) -> None:
-        key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+        key = os.environ.get("ANTHROPIC_API_KEY", "") if api_key is None else api_key
         if key:
             self.client: anthropic.Anthropic | None = anthropic.Anthropic(api_key=key)
         else:
@@ -158,8 +158,7 @@ class ClaudeAnalyzer:
             # Handle code block wrappers if present
             if raw_text.startswith("```"):
                 raw_text = raw_text.split("```")[1]
-                if raw_text.startswith("json"):
-                    raw_text = raw_text[4:]
+                raw_text = raw_text.removeprefix("json")
             raw_text = raw_text.strip()
 
             triage_list: list[dict[str, Any]] = json.loads(raw_text)
@@ -168,27 +167,36 @@ class ClaudeAnalyzer:
             triage_by_id = {t["incident_id"]: t for t in triage_list}
 
             for incident in batch:
-                triage = triage_by_id.get(incident.incident_id)
-                if not triage:
-                    continue
-                incident.ai_triage = triage.get("triage_summary", "")
-                incident.remediation = triage.get("remediation", [])
-                # Attach extra fields as tags for display
+                triage = triage_by_id.get(incident.incident_id, {})
+                summary = triage.get("triage_summary")
+                steps = triage.get("remediation", [])
                 stage = triage.get("attack_stage", "")
+                techniques = triage.get("mitre_techniques", [])
+                if not (
+                    isinstance(summary, str) and summary.strip()
+                    and isinstance(stage, str)
+                    and isinstance(steps, list) and isinstance(techniques, list)
+                    and all(isinstance(item, str) for item in steps + techniques)
+                ):
+                    self._apply_fallback_triage([incident])
+                    continue
+                incident.triage_model = MODEL
+                incident.ai_triage = summary
+                incident.remediation = steps
+                # Attach extra fields as tags for display
                 if stage and stage not in incident.tags:
                     incident.tags.append(stage)
-                for mitre in triage.get("mitre_techniques", []):
+                for mitre in techniques:
                     if mitre not in incident.tags:
                         incident.tags.append(mitre)
 
-        except (anthropic.APIError, json.JSONDecodeError, KeyError, IndexError) as exc:
+        except (anthropic.APIError, json.JSONDecodeError, KeyError, IndexError, TypeError, AttributeError):
             # Degrade gracefully — apply fallback triage for this batch
-            self._apply_fallback_triage(batch, error=str(exc))
+            self._apply_fallback_triage(batch)
 
     def _apply_fallback_triage(
         self,
         incidents: list[Incident],
-        error: str = "",
     ) -> list[Incident]:
         """
         Apply deterministic fallback triage when AI is unavailable.
@@ -355,8 +363,8 @@ class ClaudeAnalyzer:
                 },
             )
 
-            prefix = "[DEMO - no API key] " if not self.client else ""
-            incident.ai_triage = prefix + fallback["summary"]
+            incident.triage_model = None
+            incident.ai_triage = "[Local triage] " + fallback["summary"]
             incident.remediation = fallback["remediation"]
 
         return incidents
